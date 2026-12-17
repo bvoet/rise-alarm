@@ -14,6 +14,9 @@ built-in Clock app: on the lock screen, through silent mode and Focus.
     there and photograph it again. After 3 failed tries you can switch to 5 hard math problems instead.
   - iOS always shows a Stop button, so you can't be *forced* to do the check. If you press Stop
     without finishing it, the alarm rings again every 2 minutes until you complete it in the app.
+- **Still awake?**: 2 minutes after the check (adjustable) you get a "Still awake?" notification.
+  Tap it, or its *I'm awake* button, within 1 minute (adjustable), or the alarm rings again and you
+  redo the check. If notifications are off, the alarm simply rings again, so it fails safe.
 
 ## Getting the app file (.ipa)
 
@@ -32,7 +35,7 @@ The app is built in the cloud on GitHub's Mac machines. You don't need a Mac.
 4. Open Sideloadly, drag `Rise.ipa` in, enter your Apple ID and click **Start**.
    Use a second Apple ID if you'd rather not use your main one.
 5. On the iPhone: **Settings → General → VPN & Device Management** → tap your Apple ID → **Trust**.
-6. Open Rise and allow **Alarms** (and **Camera** when you set up a photo check).
+6. Open Rise and allow **Alarms** and **Notifications** (and **Camera** when you set up a photo check).
 
 ### The 7-day limit
 

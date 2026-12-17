@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct RiseApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store = AlarmStore.shared
     @StateObject private var sounds = SoundLibrary.shared
 
@@ -23,6 +24,10 @@ struct RootView: View {
         Group {
             if let pending = store.pendingCheck {
                 WakeCheckView(item: pending).id(pending.id)
+            } else if let waiting = store.pendingStillAwake,
+                      let askAt = waiting.session.stillAwakeAt,
+                      let deadline = waiting.session.stillAwakeDeadline {
+                StillAwakeView(item: waiting.item, askAt: askAt, deadline: deadline)
             } else {
                 AlarmListView()
             }
@@ -30,6 +35,7 @@ struct RootView: View {
         .task {
             await sounds.installBuiltInsIfNeeded()
             _ = await AlarmScheduler.requestAuthorization()
+            await StillAwakeNotifier.requestAuthorization()
             await store.reconcile()
         }
         .onChange(of: scenePhase) { _, phase in

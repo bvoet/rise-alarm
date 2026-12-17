@@ -16,6 +16,8 @@ enum RingKind: String {
     case snooze
     /// A one-off alarm that re-rings until the wake-up check is done.
     case nag
+    /// A one-off alarm that rings when "Still awake?" wasn't answered in time.
+    case recheck
 }
 
 enum SchedulerError: LocalizedError {
@@ -75,7 +77,12 @@ enum AlarmScheduler {
     private static func schedule(ringID: UUID, item: AlarmItem, kind: RingKind,
                                  schedule: Alarm.Schedule, snoozesUsed: Int) async throws {
         let snoozesLeft = max(0, item.maxSnoozes - snoozesUsed)
-        let title = kind == .nag ? "Finish your wake-up check" : item.displayLabel
+        let title: String
+        switch kind {
+        case .main, .snooze: title = item.displayLabel
+        case .nag: title = "Finish your wake-up check"
+        case .recheck: title = "You didn't say you're awake"
+        }
         let ring = ringID.uuidString
         let source = item.id.uuidString
 
@@ -83,7 +90,7 @@ enum AlarmScheduler {
         var secondaryButton: AlarmButton?
         var secondaryIntent: (any LiveActivityIntent)?
 
-        if kind != .nag && snoozesLeft > 0 {
+        if (kind == .main || kind == .snooze) && snoozesLeft > 0 {
             let text = snoozesLeft == 1 ? "Snooze (last)" : "Snooze (\(snoozesLeft) left)"
             secondaryButton = AlarmButton(text: LocalizedStringResource(stringLiteral: text),
                                           textColor: .white, systemImageName: "zzz")

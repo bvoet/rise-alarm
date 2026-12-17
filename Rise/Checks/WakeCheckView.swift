@@ -42,7 +42,7 @@ struct WakeCheckView: View {
 
     private func finish() {
         stopSound()
-        RingCoordinator.completeCheck(for: item)
+        Task { await RingCoordinator.completeCheck(for: item) }
     }
 
     /// Keeps the alarm sound going quietly while you do the check.

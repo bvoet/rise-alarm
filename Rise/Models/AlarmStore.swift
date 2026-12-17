@@ -46,6 +46,7 @@ final class AlarmStore: ObservableObject {
         if let session = sessions[item.id] {
             session.followUpIDs.forEach(AlarmScheduler.cancel(id:))
         }
+        StillAwakeNotifier.cancel(alarmID: item.id)
         alarms.removeAll { $0.id == item.id }
         sessions[item.id] = nil
         PhotoStore.delete(for: item.id)
@@ -86,6 +87,14 @@ final class AlarmStore: ObservableObject {
     var pendingCheck: AlarmItem? {
         for session in sessions.values where session.checkPending {
             if let item = alarm(id: session.alarmID) { return item }
+        }
+        return nil
+    }
+
+    /// An alarm waiting for the "Still awake?" answer.
+    var pendingStillAwake: (item: AlarmItem, session: RingSession)? {
+        for session in sessions.values where session.stillAwakeDeadline != nil {
+            if let item = alarm(id: session.alarmID) { return (item, session) }
         }
         return nil
     }

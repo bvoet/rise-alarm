@@ -38,6 +38,12 @@ struct AlarmItem: Codable, Identifiable, Hashable {
     var hasPhotoReference = false
     /// 0 = lenient, 1 = strict.
     var photoStrictness = 0.5
+    /// After the wake-up check, ask "Still awake?" and ring again if there's no answer.
+    var stillAwakeCheck = true
+    /// Minutes after the wake-up check until the "Still awake?" notification.
+    var stillAwakeDelay = 2
+    /// Minutes you have to answer the notification before the alarm rings again.
+    var stillAwakeWindow = 1
 
     var displayLabel: String { label.isEmpty ? "Alarm" : label }
 
@@ -57,6 +63,32 @@ struct AlarmItem: Codable, Identifiable, Hashable {
     }
 }
 
+extension AlarmItem {
+    /// Reads saved alarms, filling in defaults for settings added in later versions.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AlarmItem()
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? d.id
+        hour = try c.decodeIfPresent(Int.self, forKey: .hour) ?? d.hour
+        minute = try c.decodeIfPresent(Int.self, forKey: .minute) ?? d.minute
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? d.label
+        weekdays = try c.decodeIfPresent([Int].self, forKey: .weekdays) ?? d.weekdays
+        isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? d.isEnabled
+        soundID = c.contains(.soundID) ? try c.decodeIfPresent(String.self, forKey: .soundID) : d.soundID
+        gradualVolume = try c.decodeIfPresent(Bool.self, forKey: .gradualVolume) ?? d.gradualVolume
+        snoozeMinutes = try c.decodeIfPresent(Int.self, forKey: .snoozeMinutes) ?? d.snoozeMinutes
+        maxSnoozes = try c.decodeIfPresent(Int.self, forKey: .maxSnoozes) ?? d.maxSnoozes
+        check = try c.decodeIfPresent(WakeCheckType.self, forKey: .check) ?? d.check
+        mathDifficulty = try c.decodeIfPresent(MathDifficulty.self, forKey: .mathDifficulty) ?? d.mathDifficulty
+        mathProblemCount = try c.decodeIfPresent(Int.self, forKey: .mathProblemCount) ?? d.mathProblemCount
+        hasPhotoReference = try c.decodeIfPresent(Bool.self, forKey: .hasPhotoReference) ?? d.hasPhotoReference
+        photoStrictness = try c.decodeIfPresent(Double.self, forKey: .photoStrictness) ?? d.photoStrictness
+        stillAwakeCheck = try c.decodeIfPresent(Bool.self, forKey: .stillAwakeCheck) ?? d.stillAwakeCheck
+        stillAwakeDelay = try c.decodeIfPresent(Int.self, forKey: .stillAwakeDelay) ?? d.stillAwakeDelay
+        stillAwakeWindow = try c.decodeIfPresent(Int.self, forKey: .stillAwakeWindow) ?? d.stillAwakeWindow
+    }
+}
+
 enum Weekday {
     /// Weekday numbers in the order the user's calendar starts the week.
     static var ordered: [Int] {
@@ -71,4 +103,20 @@ struct RingSession: Codable {
     var snoozesUsed = 0
     var checkPending = false
     var followUpIDs: [UUID] = []
+    /// Set while waiting for the "Still awake?" answer: when the notification arrives.
+    var stillAwakeAt: Date? = nil
+    /// When the alarm rings again if the "Still awake?" question isn't answered.
+    var stillAwakeDeadline: Date? = nil
+
+    init(alarmID: UUID) { self.alarmID = alarmID }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        alarmID = try c.decode(UUID.self, forKey: .alarmID)
+        snoozesUsed = try c.decodeIfPresent(Int.self, forKey: .snoozesUsed) ?? 0
+        checkPending = try c.decodeIfPresent(Bool.self, forKey: .checkPending) ?? false
+        followUpIDs = try c.decodeIfPresent([UUID].self, forKey: .followUpIDs) ?? []
+        stillAwakeAt = try c.decodeIfPresent(Date.self, forKey: .stillAwakeAt)
+        stillAwakeDeadline = try c.decodeIfPresent(Date.self, forKey: .stillAwakeDeadline)
+    }
 }

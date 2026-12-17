@@ -98,6 +98,22 @@ struct AlarmEditView: View {
                     }
                 }
 
+                if item.check != .none {
+                    Section {
+                        Toggle("Ask \"Still awake?\"", isOn: $item.stillAwakeCheck)
+                        if item.stillAwakeCheck {
+                            Stepper("Ask after: \(item.stillAwakeDelay) min", value: $item.stillAwakeDelay, in: 1...15)
+                            Stepper("Time to answer: \(item.stillAwakeWindow) min", value: $item.stillAwakeWindow, in: 1...5)
+                        }
+                    } header: {
+                        Text("Still awake?")
+                    } footer: {
+                        if item.stillAwakeCheck {
+                            Text("\(item.stillAwakeDelay) min after the check you get a notification. Tap it within \(item.stillAwakeWindow) min, or the alarm rings again and you redo the check.")
+                        }
+                    }
+                }
+
                 if !isNew {
                     Section {
                         Button("Delete alarm", role: .destructive) {
