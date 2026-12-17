@@ -14,6 +14,7 @@ struct SoundPickerView: View {
 
     var body: some View {
         List {
+          Group {
             if !manageOnly {
                 row(id: nil, name: "iOS default")
             }
@@ -43,7 +44,10 @@ struct SoundPickerView: View {
             if let error {
                 Text(error).foregroundStyle(.red)
             }
+          }
+          .listRowBackground(Color.white.opacity(0.08))
         }
+        .themedForm()
         .navigationTitle("Sounds")
         .onDisappear { library.stopPreview() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in

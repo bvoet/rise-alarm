@@ -29,8 +29,10 @@ enum SchedulerError: LocalizedError {
 
 @MainActor
 enum AlarmScheduler {
-    /// Minutes until the alarm rings again if the wake-up check isn't finished.
+    /// Minutes between backup rings while the wake-up check isn't finished.
     static let nagMinutes = 2
+    /// How many backup rings are scheduled in advance (10 × 2 min = 20 min).
+    static let backupCount = 10
 
     private static var manager: AlarmManager { .shared }
 
@@ -46,25 +48,54 @@ enum AlarmScheduler {
     }
 
     /// (Re)schedules the user's alarm, or removes it if it's switched off.
+    /// While a day is skipped, that weekday is left out of the weekly repeat and next
+    /// week's ring on that weekday is scheduled as a one-off; the app restores the full
+    /// repeat once the skipped day has passed.
     static func sync(_ item: AlarmItem) async throws {
-        cancel(id: item.id)
+        cancelMain(item)
         guard item.isEnabled else { return }
         guard await requestAuthorization() else { throw SchedulerError.notAuthorized }
         try? await SoundLibrary.renderAlarmSound(for: item)
 
         let time = Alarm.Schedule.Relative.Time(hour: item.hour, minute: item.minute)
-        let days = item.weekdays.compactMap(localeWeekday)
-        let recurrence: Alarm.Schedule.Relative.Recurrence = days.isEmpty ? .never : .weekly(days)
-        let alarmSchedule = Alarm.Schedule.relative(.init(time: time, repeats: recurrence))
-        try await schedule(ringID: item.id, item: item, kind: .main, schedule: alarmSchedule, snoozesUsed: 0)
+        guard item.isRepeating else {
+            let once = Alarm.Schedule.relative(.init(time: time, repeats: .never))
+            try await schedule(ringID: item.id, item: item, kind: .main, schedule: once, snoozesUsed: 0)
+            return
+        }
+
+        var days = item.weekdays
+        if let skip = item.activeSkipDate, let coverID = item.skipCoverID {
+            let weekday = Calendar.current.component(.weekday, from: skip)
+            days.removeAll { $0 == weekday }
+            if let nextWeek = Calendar.current.date(byAdding: .day, value: 7, to: skip),
+               let fire = item.fireDate(onDayOf: nextWeek) {
+                try await schedule(ringID: coverID, item: item, kind: .main, schedule: .fixed(fire), snoozesUsed: 0)
+            }
+        }
+        let localeDays = days.compactMap(localeWeekday)
+        if !localeDays.isEmpty {
+            let weekly = Alarm.Schedule.relative(.init(time: time, repeats: .weekly(localeDays)))
+            try await schedule(ringID: item.id, item: item, kind: .main, schedule: weekly, snoozesUsed: 0)
+        }
     }
 
-    /// Schedules a one-off snooze or nag alarm and returns its id.
-    static func scheduleFollowUp(item: AlarmItem, kind: RingKind, minutes: Int, snoozesUsed: Int) async throws -> UUID {
+    /// Removes the alarm's own ring (and the skip cover ring) from iOS.
+    static func cancelMain(_ item: AlarmItem) {
+        cancel(id: item.id)
+        if let cover = item.skipCoverID { cancel(id: cover) }
+    }
+
+    /// Schedules a one-off ring (snooze or backup) at a set time and returns its id.
+    static func scheduleFixed(item: AlarmItem, kind: RingKind, at date: Date, snoozesUsed: Int) async throws -> UUID {
         let id = UUID()
-        let date = Date().addingTimeInterval(TimeInterval(minutes * 60))
         try await schedule(ringID: id, item: item, kind: kind, schedule: .fixed(date), snoozesUsed: snoozesUsed)
         return id
+    }
+
+    /// The ids iOS currently has scheduled.
+    static func scheduledIDs() -> Set<UUID> {
+        Set(((try? manager.alarms) ?? []).map(\.id))
     }
 
     static func cancel(id: UUID) {

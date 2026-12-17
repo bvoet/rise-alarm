@@ -37,6 +37,7 @@ struct AlarmEditView: View {
     var body: some View {
         NavigationStack {
             Form {
+              Group {
                 Section {
                     DatePicker("Time", selection: timeBinding, displayedComponents: .hourAndMinute)
                         .datePickerStyle(.wheel)
@@ -47,6 +48,21 @@ struct AlarmEditView: View {
 
                 Section("Repeat") {
                     WeekdayPicker(selection: $item.weekdays)
+                }
+
+                if item.isRepeating, let next = item.nextFireDate(honoringSkip: false) {
+                    let shown = item.activeSkipDate ?? next
+                    Section {
+                        Toggle(isOn: Binding(
+                            get: { item.activeSkipDate != nil },
+                            set: { on in item.skipDate = on ? Calendar.current.startOfDay(for: next) : nil }
+                        )) {
+                            Label("Skip \(shown.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))",
+                                  systemImage: "forward.end.fill")
+                        }
+                    } footer: {
+                        Text("Skips just that one day, for a holiday or a day off. The alarm keeps repeating after.")
+                    }
                 }
 
                 Section {
@@ -131,9 +147,14 @@ struct AlarmEditView: View {
                             store.delete(item)
                             dismiss()
                         }
+                        .frame(maxWidth: .infinity)
                     }
                 }
+              }
+              .listRowBackground(Color.white.opacity(0.08))
             }
+            .themedForm()
+            .tint(Theme.coral)
             .navigationTitle(isNew ? "New alarm" : "Edit alarm")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -227,10 +248,10 @@ private struct WeekdayPicker: View {
                     if on { selection.removeAll { $0 == day } } else { selection.append(day) }
                 } label: {
                     Text(Calendar.current.veryShortWeekdaySymbols[day - 1])
-                        .font(.subheadline.bold())
-                        .frame(width: 36, height: 36)
-                        .background(Circle().fill(on ? Color.accentColor : Color(.tertiarySystemFill)))
-                        .foregroundStyle(on ? Color.white : Color.primary)
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(on ? AnyShapeStyle(Theme.sunrise) : AnyShapeStyle(Color.white.opacity(0.10))))
+                        .foregroundStyle(on ? Color.black.opacity(0.8) : Color.white.opacity(0.8))
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)

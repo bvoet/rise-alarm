@@ -13,34 +13,36 @@ struct StillAwakeView: View {
                 Spacer()
                 Image(systemName: now >= askAt ? "bell.badge.fill" : "checkmark.circle.fill")
                     .font(.system(size: 64))
-                    .foregroundStyle(now >= askAt ? Color.orange : Color.green)
+                    .foregroundStyle(Theme.sunrise)
+                    .shadow(color: Theme.coral.opacity(0.5), radius: 20)
 
                 if now < askAt {
-                    Text("Nice, you're up").font(.largeTitle.bold())
+                    Text("Nice, you're up").font(.system(size: 34, weight: .bold, design: .rounded))
                     Text("At \(askAt.formatted(date: .omitted, time: .shortened)) you'll get a \"Still awake?\" notification. Tap it within \(item.stillAwakeWindow) min, or \(item.displayLabel) rings again.")
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.7))
                     Text(countdown(to: askAt, from: now))
                         .font(.system(size: 44, weight: .light, design: .rounded))
                         .monospacedDigit()
                 } else {
-                    Text("Still awake?").font(.largeTitle.bold())
+                    Text("Still awake?").font(.system(size: 34, weight: .bold, design: .rounded))
                     Text("Tap below before the alarm rings again.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.7))
                     Text(countdown(to: deadline, from: now))
                         .font(.system(size: 44, weight: .light, design: .rounded))
                         .monospacedDigit()
-                    Button {
-                        RingCoordinator.confirmAwake(alarmID: item.id)
-                    } label: {
-                        Text("I'm awake").font(.title2.bold()).frame(maxWidth: .infinity).padding()
+                    Button("I'm awake") {
+                        Task { await RingCoordinator.confirmAwake(alarmID: item.id) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(SunriseButtonStyle())
+                    .padding(.top, 8)
                 }
                 Spacer()
             }
-            .padding()
+            .padding(24)
+            .foregroundStyle(.white)
         }
+        .background(SkyBackground(dawn: true))
     }
 
     private func countdown(to date: Date, from now: Date) -> String {

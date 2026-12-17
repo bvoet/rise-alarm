@@ -14,31 +14,32 @@ struct PhotoCheckView: View {
     var body: some View {
         VStack(spacing: 20) {
             Text("Take a photo of the same spot")
-                .font(.title2.bold())
+                .font(.system(size: 24, weight: .bold, design: .rounded))
             if let reference {
                 Image(uiImage: reference)
                     .resizable()
                     .scaledToFit()
                     .frame(maxHeight: 260)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.sunrise, lineWidth: 2))
             }
             if let message {
                 Text(message)
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.coral)
             }
             Button {
                 showCamera = true
             } label: {
                 Label(checking ? "Checking…" : "Open camera", systemImage: "camera.fill")
-                    .font(.title3.bold()).frame(maxWidth: .infinity).padding()
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(SunriseButtonStyle())
             .disabled(checking)
 
             if failures >= 3 {
                 Button("Can't get a match? Solve 5 hard math problems instead", action: onFallback)
                     .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.75))
             }
         }
         .padding()

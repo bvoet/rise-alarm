@@ -41,12 +41,21 @@ struct MathCheckView: View {
 
     var body: some View {
         VStack(spacing: 24) {
+            HStack(spacing: 8) {
+                ForEach(0..<count, id: \.self) { i in
+                    Capsule()
+                        .fill(i < solved ? AnyShapeStyle(Theme.sunrise) : AnyShapeStyle(Color.white.opacity(0.18)))
+                        .frame(height: 6)
+                }
+            }
+            .padding(.horizontal, 20)
             Text("Problem \(solved + 1) of \(count)")
                 .font(.headline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.white.opacity(0.7))
 
             Text(problem.text)
-                .font(.system(size: 44, weight: .bold, design: .rounded))
+                .font(.system(size: 48, weight: .bold, design: .rounded))
+                .monospacedDigit()
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
 
@@ -55,20 +64,20 @@ struct MathCheckView: View {
                 .font(.system(size: 34, weight: .semibold, design: .rounded))
                 .multilineTextAlignment(.center)
                 .padding()
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground)))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(wrong ? Color.red : Color.clear, lineWidth: 2))
+                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white.opacity(0.10)))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(wrong ? Color.red : Color.white.opacity(0.15), lineWidth: wrong ? 2 : 1))
                 .focused($focused)
                 .onSubmit(check)
 
             if wrong {
-                Text("Not quite — here's a new one.").foregroundStyle(.red)
+                Text("Not quite. Here's a new one.").foregroundStyle(Theme.coral)
             }
 
-            Button(action: check) {
-                Text("Submit").font(.title3.bold()).frame(maxWidth: .infinity).padding()
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(input.isEmpty)
+            Button("Submit", action: check)
+                .buttonStyle(SunriseButtonStyle())
+                .opacity(input.isEmpty ? 0.5 : 1)
+                .disabled(input.isEmpty)
         }
         .padding()
         .onAppear { focused = true }

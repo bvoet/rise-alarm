@@ -21,10 +21,11 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        Group {
-            if let pending = store.pendingCheck {
+        // Re-checked every few seconds, because a wake-up starts at a set time.
+        TimelineView(.periodic(from: .now, by: 3)) { context in
+            if let pending = store.pendingCheck(at: context.date) {
                 WakeCheckView(item: pending).id(pending.id)
-            } else if let waiting = store.pendingStillAwake,
+            } else if let waiting = store.pendingStillAwake(at: context.date),
                       let askAt = waiting.session.stillAwakeAt,
                       let deadline = waiting.session.stillAwakeDeadline {
                 StillAwakeView(item: waiting.item, askAt: askAt, deadline: deadline)
@@ -32,6 +33,8 @@ struct RootView: View {
                 AlarmListView()
             }
         }
+        .preferredColorScheme(.dark)
+        .tint(Theme.coral)
         .task {
             await sounds.installBuiltInsIfNeeded()
             _ = await AlarmScheduler.requestAuthorization()

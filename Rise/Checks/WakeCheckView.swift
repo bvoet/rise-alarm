@@ -14,14 +14,16 @@ struct WakeCheckView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                Image(systemName: "sun.max.fill")
-                    .font(.system(size: 48))
-                    .foregroundStyle(.orange)
+                Image(systemName: "sun.horizon.fill")
+                    .font(.system(size: 56))
+                    .foregroundStyle(Theme.sunrise)
+                    .shadow(color: Theme.coral.opacity(0.6), radius: 24)
                     .padding(.top, 40)
-                Text(item.displayLabel).font(.largeTitle.bold())
-                Text("Prove you're awake. The alarm rings again in a few minutes until you finish.")
+                Text(item.displayLabel)
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                Text("Prove you're awake. The alarm keeps ringing every \(AlarmScheduler.nagMinutes) minutes until you finish.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.7))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
 
@@ -35,7 +37,9 @@ struct WakeCheckView: View {
                 }
             }
         }
+        .foregroundStyle(.white)
         .scrollDismissesKeyboard(.never)
+        .background(SkyBackground(dawn: true))
         .onAppear(perform: startSound)
         .onDisappear(perform: stopSound)
     }

@@ -9,13 +9,16 @@ built-in Clock app: on the lock screen, through silent mode and Focus.
 - **Gradually louder**: the sound starts quiet and reaches full volume after about 20 seconds.
 - **Max volume**: a per-alarm slider (10–100%). It's relative to your phone's ringer volume, so it can
   make an alarm quieter, not louder than the phone allows.
+- **Skip next**: long-press a repeating alarm (or use the editor) to skip just its next ring,
+  e.g. for a holiday. It keeps repeating after.
 - **Snooze limits**: 0–10 snoozes per alarm, 1–30 minutes each. The button shows how many are left.
 - **Wake-up checks**:
   - *Math*: easy, medium or hard, 1–10 problems.
   - *Photo match*: photograph a spot away from your bed (sink, coffee machine). To finish, go
     there and photograph it again. After 3 failed tries you can switch to 5 hard math problems instead.
-  - iOS always shows a Stop button, so you can't be *forced* to do the check. If you press Stop
-    without finishing it, the alarm rings again every 2 minutes until you complete it in the app.
+  - iOS always shows a Stop button that no app can remove. So when an alarm with a check is set,
+    Rise schedules backup rings in advance, every 2 minutes for 20 minutes after the alarm time.
+    Pressing Stop on the lock screen doesn't help: only finishing the check in Rise cancels them.
 - **Still awake?**: 2 minutes after the check (adjustable) you get a "Still awake?" notification.
   Tap it, or its *I'm awake* button, within 1 minute (adjustable), or the alarm rings again and you
   redo the check. If notifications are off, the alarm simply rings again, so it fails safe.

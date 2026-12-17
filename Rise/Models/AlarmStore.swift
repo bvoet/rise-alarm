@@ -22,33 +22,48 @@ final class AlarmStore: ObservableObject {
     var sortedAlarms: [AlarmItem] { alarms.sorted { ($0.hour, $0.minute) < ($1.hour, $1.minute) } }
 
     func save(_ item: AlarmItem) async {
+        var item = item
+        if item.activeSkipDate == nil { item.skipDate = nil }
+        if item.skipDate != nil && item.skipCoverID == nil { item.skipCoverID = UUID() }
         upsert(item)
         do {
             try await AlarmScheduler.sync(item)
         } catch {
             errorMessage = error.localizedDescription
             if item.isEnabled {
-                var off = item
-                off.isEnabled = false
-                upsert(off)
+                item.isEnabled = false
+                upsert(item)
             }
         }
+        await RingCoordinator.armNext(item)
     }
 
     func setEnabled(_ item: AlarmItem, _ enabled: Bool) async {
         var copy = item
         copy.isEnabled = enabled
+        if !enabled { copy.skipDate = nil }
+        await save(copy)
+    }
+
+    /// Skips the next ring of a repeating alarm without turning it off.
+    func skipNext(_ item: AlarmItem) async {
+        guard item.isRepeating, let next = item.nextFireDate(honoringSkip: false) else { return }
+        var copy = item
+        copy.isEnabled = true
+        copy.skipDate = Calendar.current.startOfDay(for: next)
+        await save(copy)
+    }
+
+    func cancelSkip(_ item: AlarmItem) async {
+        var copy = item
+        copy.skipDate = nil
         await save(copy)
     }
 
     func delete(_ item: AlarmItem) {
-        AlarmScheduler.cancel(id: item.id)
-        if let session = sessions[item.id] {
-            session.followUpIDs.forEach(AlarmScheduler.cancel(id:))
-        }
-        StillAwakeNotifier.cancel(alarmID: item.id)
+        AlarmScheduler.cancelMain(item)
+        RingCoordinator.cancelSession(item.id)
         alarms.removeAll { $0.id == item.id }
-        sessions[item.id] = nil
         PhotoStore.delete(for: item.id)
         SoundLibrary.deleteAlarmSound(for: item.id)
         persist()
@@ -70,34 +85,70 @@ final class AlarmStore: ObservableObject {
         persist()
     }
 
-    /// Makes sure what AlarmKit has scheduled matches the list in the app.
+    /// Makes what iOS has scheduled match the app: restores the repeat after a skipped
+    /// day, turns off one-time alarms that already rang, and arms backup rings.
+    /// Leaves a wake-up that's in progress alone.
     func reconcile() async {
-        let scheduled = Set(((try? AlarmManager.shared.alarms) ?? []).map(\.id))
-        for item in alarms where item.isEnabled && !scheduled.contains(item.id) {
-            if item.weekdays.isEmpty {
-                // One-time alarm that already rang.
-                markDisabled(id: item.id)
-            } else {
+        let now = Date()
+        let scheduled = AlarmScheduler.scheduledIDs()
+        for original in alarms where original.isEnabled {
+            var item = original
+            var needsSync = false
+
+            if item.skipDate != nil && item.activeSkipDate == nil {
+                item.skipDate = nil
+                upsert(item)
+                needsSync = true
+            }
+            let coverScheduled = item.activeSkipDate != nil && item.skipCoverID.map(scheduled.contains) == true
+            if !needsSync && !scheduled.contains(item.id) && !coverScheduled {
+                if !item.isRepeating {
+                    markDisabled(id: item.id)
+                    continue
+                }
+                needsSync = true
+            }
+            if needsSync {
                 try? await AlarmScheduler.sync(item)
             }
+            if item.check != .none, sessions[item.id]?.isStale(at: now) ?? true {
+                await RingCoordinator.armNext(item)
+            }
+        }
+        for session in sessions.values where session.isStale(at: now) && alarm(id: session.alarmID)?.isEnabled != true {
+            RingCoordinator.cancelSession(session.alarmID)
         }
     }
 
     // MARK: Ring sessions
 
-    var pendingCheck: AlarmItem? {
-        for session in sessions.values where session.checkPending {
-            if let item = alarm(id: session.alarmID) { return item }
+    /// The alarm is ringing (or rang) and its wake-up check isn't done.
+    func isCheckPending(_ id: UUID, at now: Date) -> Bool {
+        guard let s = sessions[id], let item = alarm(id: id), item.check != .none, !s.isStale(at: now) else { return false }
+        if let deadline = s.stillAwakeDeadline { return now >= deadline }
+        if let start = s.ringStart { return now >= start }
+        return false
+    }
+
+    func pendingCheck(at now: Date) -> AlarmItem? {
+        alarms.first { isCheckPending($0.id, at: now) }
+    }
+
+    /// An alarm waiting for the "Still awake?" answer.
+    func pendingStillAwake(at now: Date) -> (item: AlarmItem, session: RingSession)? {
+        for session in sessions.values {
+            if let deadline = session.stillAwakeDeadline, now < deadline, let item = alarm(id: session.alarmID) {
+                return (item, session)
+            }
         }
         return nil
     }
 
-    /// An alarm waiting for the "Still awake?" answer.
-    var pendingStillAwake: (item: AlarmItem, session: RingSession)? {
-        for session in sessions.values where session.stillAwakeDeadline != nil {
-            if let item = alarm(id: session.alarmID) { return (item, session) }
-        }
-        return nil
+    /// The next alarm that will ring, and when.
+    var nextRing: (item: AlarmItem, date: Date)? {
+        alarms.filter(\.isEnabled)
+            .compactMap { item in item.nextFireDate().map { (item: item, date: $0) } }
+            .min { $0.date < $1.date }
     }
 
     func session(for id: UUID) -> RingSession { sessions[id] ?? RingSession(alarmID: id) }

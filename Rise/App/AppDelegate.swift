@@ -22,6 +22,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         guard let text = info["alarmID"] as? String, let id = UUID(uuidString: text) else { return }
         let action = response.actionIdentifier
         guard action == StillAwakeNotifier.confirmAction || action == UNNotificationDefaultActionIdentifier else { return }
-        await MainActor.run { RingCoordinator.confirmAwake(alarmID: id) }
+        await RingCoordinator.confirmAwake(alarmID: id)
     }
 }

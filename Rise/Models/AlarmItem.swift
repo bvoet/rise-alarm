@@ -46,6 +46,10 @@ struct AlarmItem: Codable, Identifiable, Hashable {
     var stillAwakeDelay = 2
     /// Minutes you have to answer the notification before the alarm rings again.
     var stillAwakeWindow = 1
+    /// A day whose ring is skipped (repeating alarms only).
+    var skipDate: Date? = nil
+    /// AlarmKit id of the one-off alarm that covers next week's ring while a weekday is skipped.
+    var skipCoverID: UUID? = nil
 
     var displayLabel: String { label.isEmpty ? "Alarm" : label }
 
@@ -89,6 +93,39 @@ extension AlarmItem {
         stillAwakeCheck = try c.decodeIfPresent(Bool.self, forKey: .stillAwakeCheck) ?? d.stillAwakeCheck
         stillAwakeDelay = try c.decodeIfPresent(Int.self, forKey: .stillAwakeDelay) ?? d.stillAwakeDelay
         stillAwakeWindow = try c.decodeIfPresent(Int.self, forKey: .stillAwakeWindow) ?? d.stillAwakeWindow
+        skipDate = try c.decodeIfPresent(Date.self, forKey: .skipDate)
+        skipCoverID = try c.decodeIfPresent(UUID.self, forKey: .skipCoverID)
+    }
+}
+
+extension AlarmItem {
+    var isRepeating: Bool { !weekdays.isEmpty }
+
+    /// The alarm's time on the given day.
+    func fireDate(onDayOf day: Date) -> Date? {
+        Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: day)
+    }
+
+    /// When this alarm rings next (ignores whether it's switched on).
+    func nextFireDate(after date: Date = Date(), honoringSkip: Bool = true) -> Date? {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: date)
+        for offset in 0...15 {
+            guard let day = cal.date(byAdding: .day, value: offset, to: today),
+                  let fire = fireDate(onDayOf: day), fire > date else { continue }
+            if isRepeating && !weekdays.contains(cal.component(.weekday, from: fire)) { continue }
+            if honoringSkip, isRepeating, let skipDate, cal.isDate(fire, inSameDayAs: skipDate) { continue }
+            return fire
+        }
+        return nil
+    }
+
+    /// The skipped day, if it's still in the future and on one of the alarm's days.
+    var activeSkipDate: Date? {
+        guard isRepeating, let skipDate,
+              weekdays.contains(Calendar.current.component(.weekday, from: skipDate)),
+              let fire = fireDate(onDayOf: skipDate), fire > Date() else { return nil }
+        return skipDate
     }
 }
 
@@ -101,14 +138,17 @@ enum Weekday {
 }
 
 /// Tracks one "wake-up" from the first ring until the user is done (snoozes used, pending check, follow-up alarms).
+/// Tracks one wake-up: from the ring (or the armed next ring) until the check is done.
 struct RingSession: Codable {
     var alarmID: UUID
     var snoozesUsed = 0
-    var checkPending = false
+    /// AlarmKit ids of the snooze and backup rings scheduled for this wake-up.
     var followUpIDs: [UUID] = []
-    /// Set while waiting for the "Still awake?" answer: when the notification arrives.
+    /// When this wake-up starts ringing (the alarm time, or the end of a snooze).
+    var ringStart: Date? = nil
+    /// When the "Still awake?" notification arrives.
     var stillAwakeAt: Date? = nil
-    /// When the alarm rings again if the "Still awake?" question isn't answered.
+    /// When the alarm rings again if "Still awake?" isn't answered.
     var stillAwakeDeadline: Date? = nil
 
     init(alarmID: UUID) { self.alarmID = alarmID }
@@ -117,9 +157,17 @@ struct RingSession: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         alarmID = try c.decode(UUID.self, forKey: .alarmID)
         snoozesUsed = try c.decodeIfPresent(Int.self, forKey: .snoozesUsed) ?? 0
-        checkPending = try c.decodeIfPresent(Bool.self, forKey: .checkPending) ?? false
         followUpIDs = try c.decodeIfPresent([UUID].self, forKey: .followUpIDs) ?? []
+        ringStart = try c.decodeIfPresent(Date.self, forKey: .ringStart)
         stillAwakeAt = try c.decodeIfPresent(Date.self, forKey: .stillAwakeAt)
         stillAwakeDeadline = try c.decodeIfPresent(Date.self, forKey: .stillAwakeDeadline)
+    }
+
+    /// Sessions older than this are abandoned and cleared.
+    static let staleAfter: TimeInterval = 3 * 60 * 60
+
+    func isStale(at now: Date) -> Bool {
+        guard let reference = stillAwakeDeadline ?? ringStart else { return true }
+        return now.timeIntervalSince(reference) > Self.staleAfter
     }
 }
