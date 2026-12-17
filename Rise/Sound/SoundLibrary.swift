@@ -64,6 +64,12 @@ final class SoundLibrary: ObservableObject {
         let source = fileURL(id: id, fade: false)
         let volume = Float(min(1, max(0.1, item.volume)))
         let fade = item.gradualVolume
+        let signature = "\(id)|\(volume)|\(fade)"
+        let signatureKey = "renderedSound.\(item.id.uuidString)"
+        if UserDefaults.standard.string(forKey: signatureKey) == signature,
+           FileManager.default.fileExists(atPath: url.path) {
+            return
+        }
         try await Task.detached(priority: .userInitiated) {
             let input = try AVAudioFile(forReading: source)
             let frames = AVAudioFrameCount(input.length)
@@ -75,9 +81,11 @@ final class SoundLibrary: ObservableObject {
             if fade { Self.applyFadeIn(buffer) }
             try Self.write(buffer, to: url)
         }.value
+        UserDefaults.standard.set(signature, forKey: signatureKey)
     }
 
     nonisolated static func deleteAlarmSound(for alarmID: UUID) {
+        UserDefaults.standard.removeObject(forKey: "renderedSound.\(alarmID.uuidString)")
         try? FileManager.default.removeItem(at: alarmFileURL(for: alarmID))
     }
 

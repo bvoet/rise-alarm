@@ -4,6 +4,14 @@ struct MathProblem {
     let text: String
     let answer: Int
 
+    static func example(_ difficulty: MathDifficulty) -> String {
+        switch difficulty {
+        case .easy: return "37 + 25"
+        case .medium: return "8 × 13 + 46"
+        case .hard: return "17 × 23 + 214 × 6"
+        }
+    }
+
     static func make(_ difficulty: MathDifficulty) -> MathProblem {
         switch difficulty {
         case .easy:

@@ -112,7 +112,7 @@ struct AlarmEditView: View {
                             ForEach(MathDifficulty.allCases) { Text($0.title).tag($0) }
                         }
                         Stepper("Problems: \(item.mathProblemCount)", value: $item.mathProblemCount, in: 1...10)
-                        Text("Example: \(MathProblem.make(item.mathDifficulty).text)")
+                        Text("Example: \(MathProblem.example(item.mathDifficulty))")
                             .foregroundStyle(.secondary)
                     case .photo:
                         photoSection

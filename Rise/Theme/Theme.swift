@@ -44,6 +44,7 @@ struct SkyBackground: View {
                 }
             }
         }
+        .drawingGroup()
         .ignoresSafeArea()
     }
 

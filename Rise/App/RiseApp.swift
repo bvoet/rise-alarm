@@ -19,13 +19,15 @@ struct RootView: View {
     @EnvironmentObject private var store: AlarmStore
     @EnvironmentObject private var sounds: SoundLibrary
     @Environment(\.scenePhase) private var scenePhase
+    /// Only refreshed when something can change: a wake-up starting, a session update,
+    /// or the app coming to the front. (Not on a timer, which redraws everything.)
+    @State private var now = Date()
 
     var body: some View {
-        // Re-checked every few seconds, because a wake-up starts at a set time.
-        TimelineView(.periodic(from: .now, by: 3)) { context in
-            if let pending = store.pendingCheck(at: context.date) {
+        Group {
+            if let pending = store.pendingCheck(at: now) {
                 WakeCheckView(item: pending).id(pending.id)
-            } else if let waiting = store.pendingStillAwake(at: context.date),
+            } else if let waiting = store.pendingStillAwake(at: now),
                       let askAt = waiting.session.stillAwakeAt,
                       let deadline = waiting.session.stillAwakeDeadline {
                 StillAwakeView(item: waiting.item, askAt: askAt, deadline: deadline)
@@ -33,6 +35,13 @@ struct RootView: View {
                 AlarmListView()
             }
         }
+        .task(id: store.nextWakeEvent(after: now)) {
+            // Sleep until the next moment a wake-up screen should appear.
+            guard let next = store.nextWakeEvent(after: now) else { return }
+            try? await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow) + 0.5))
+            if !Task.isCancelled { now = Date() }
+        }
+        .onReceive(store.$sessions) { _ in now = Date() }
         .preferredColorScheme(.dark)
         .tint(Theme.coral)
         .task {
@@ -42,7 +51,10 @@ struct RootView: View {
             await store.reconcile()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await store.reconcile() } }
+            if phase == .active {
+                now = Date()
+                Task { await store.reconcile() }
+            }
         }
         .alert("Something went wrong", isPresented: Binding(
             get: { store.errorMessage != nil },

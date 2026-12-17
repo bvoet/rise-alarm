@@ -144,6 +144,14 @@ final class AlarmStore: ObservableObject {
         return nil
     }
 
+    /// The next time a wake-up screen could appear (a ring starting or a "Still awake?" deadline).
+    func nextWakeEvent(after now: Date) -> Date? {
+        sessions.values
+            .flatMap { [$0.ringStart, $0.stillAwakeDeadline].compactMap { $0 } }
+            .filter { $0 > now }
+            .min()
+    }
+
     /// The next alarm that will ring, and when.
     var nextRing: (item: AlarmItem, date: Date)? {
         alarms.filter(\.isEnabled)
