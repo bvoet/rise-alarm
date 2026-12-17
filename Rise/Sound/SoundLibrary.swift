@@ -47,7 +47,44 @@ final class SoundLibrary: ObservableObject {
         directory.appendingPathComponent(fileName(id: id, fade: fade))
     }
 
+    /// The per-alarm copy of its sound, with that alarm's volume and fade baked in.
+    nonisolated static func alarmFileName(for alarmID: UUID) -> String { "alarm-\(alarmID.uuidString).caf" }
+
+    nonisolated static func alarmFileURL(for alarmID: UUID) -> URL {
+        directory.appendingPathComponent(alarmFileName(for: alarmID))
+    }
+
+    /// Writes the alarm's own sound file. Call before scheduling the alarm.
+    nonisolated static func renderAlarmSound(for item: AlarmItem) async throws {
+        let url = alarmFileURL(for: item.id)
+        guard let id = item.soundID else {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        let source = fileURL(id: id, fade: false)
+        let volume = Float(min(1, max(0.1, item.volume)))
+        let fade = item.gradualVolume
+        try await Task.detached(priority: .userInitiated) {
+            let input = try AVAudioFile(forReading: source)
+            let frames = AVAudioFrameCount(input.length)
+            guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: frames) else {
+                throw SoundError.unreadable
+            }
+            try input.read(into: buffer, frameCount: frames)
+            Self.applyGain(buffer, volume)
+            if fade { Self.applyFadeIn(buffer) }
+            try Self.write(buffer, to: url)
+        }.value
+    }
+
+    nonisolated static func deleteAlarmSound(for alarmID: UUID) {
+        try? FileManager.default.removeItem(at: alarmFileURL(for: alarmID))
+    }
+
     nonisolated static func alertSound(for item: AlarmItem) -> AlertConfiguration.AlertSound {
+        if item.soundID != nil, FileManager.default.fileExists(atPath: alarmFileURL(for: item.id).path) {
+            return .named(alarmFileName(for: item.id))
+        }
         guard let id = item.soundID,
               FileManager.default.fileExists(atPath: fileURL(id: id, fade: item.gradualVolume).path) else {
             return .default
@@ -106,12 +143,13 @@ final class SoundLibrary: ObservableObject {
 
     // MARK: Preview
 
-    func preview(id: String?, fade: Bool) {
+    func preview(id: String?, fade: Bool, volume: Double = 1) {
         stopPreview()
         guard let id else { return }
         try? AVAudioSession.sharedInstance().setCategory(.playback)
         try? AVAudioSession.sharedInstance().setActive(true)
         player = try? AVAudioPlayer(contentsOf: Self.fileURL(id: id, fade: fade))
+        player?.volume = Float(min(1, max(0.1, volume)))
         player?.play()
     }
 
@@ -166,6 +204,15 @@ final class SoundLibrary: ObservableObject {
                                    commonFormat: buffer.format.commonFormat,
                                    interleaved: buffer.format.isInterleaved)
         try file.write(from: buffer)
+    }
+
+    nonisolated private static func applyGain(_ buffer: AVAudioPCMBuffer, _ gain: Float) {
+        guard gain < 1, let channels = buffer.floatChannelData else { return }
+        let count = Int(buffer.frameLength) * (buffer.format.isInterleaved ? Int(buffer.format.channelCount) : 1)
+        let channelCount = buffer.format.isInterleaved ? 1 : Int(buffer.format.channelCount)
+        for c in 0..<channelCount {
+            for i in 0..<count { channels[c][i] *= gain }
+        }
     }
 
     nonisolated private static func applyFadeIn(_ buffer: AVAudioPCMBuffer) {

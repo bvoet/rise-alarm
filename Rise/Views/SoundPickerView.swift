@@ -5,6 +5,7 @@ struct SoundPickerView: View {
     @EnvironmentObject private var library: SoundLibrary
     @Binding var selection: String?
     var fade = false
+    var volume = 1.0
     var manageOnly = false
 
     @State private var importing = false
@@ -64,7 +65,7 @@ struct SoundPickerView: View {
     private func row(id: String?, name: String) -> some View {
         Button {
             if !manageOnly { selection = id }
-            library.preview(id: id, fade: fade)
+            library.preview(id: id, fade: fade, volume: volume)
         } label: {
             HStack {
                 Text(name).foregroundStyle(.primary)

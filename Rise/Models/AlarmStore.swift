@@ -50,6 +50,7 @@ final class AlarmStore: ObservableObject {
         alarms.removeAll { $0.id == item.id }
         sessions[item.id] = nil
         PhotoStore.delete(for: item.id)
+        SoundLibrary.deleteAlarmSound(for: item.id)
         persist()
     }
 

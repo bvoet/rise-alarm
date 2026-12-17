@@ -29,6 +29,8 @@ struct AlarmItem: Codable, Identifiable, Hashable {
     /// Sound id from SoundLibrary, nil = iOS default alarm sound.
     var soundID: String? = SoundLibrary.defaultSoundID
     var gradualVolume = true
+    /// Loudest the alarm gets, 0.1...1 (relative to the phone's ringer volume).
+    var volume = 1.0
     var snoozeMinutes = 9
     /// 0 = snooze not allowed.
     var maxSnoozes = 2
@@ -76,6 +78,7 @@ extension AlarmItem {
         isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? d.isEnabled
         soundID = c.contains(.soundID) ? try c.decodeIfPresent(String.self, forKey: .soundID) : d.soundID
         gradualVolume = try c.decodeIfPresent(Bool.self, forKey: .gradualVolume) ?? d.gradualVolume
+        volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? d.volume
         snoozeMinutes = try c.decodeIfPresent(Int.self, forKey: .snoozeMinutes) ?? d.snoozeMinutes
         maxSnoozes = try c.decodeIfPresent(Int.self, forKey: .maxSnoozes) ?? d.maxSnoozes
         check = try c.decodeIfPresent(WakeCheckType.self, forKey: .check) ?? d.check

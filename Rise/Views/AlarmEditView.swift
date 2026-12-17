@@ -51,18 +51,29 @@ struct AlarmEditView: View {
 
                 Section {
                     NavigationLink {
-                        SoundPickerView(selection: $item.soundID, fade: item.gradualVolume)
+                        SoundPickerView(selection: $item.soundID, fade: item.gradualVolume, volume: item.volume)
                     } label: {
                         LabeledContent("Sound", value: sounds.name(for: item.soundID))
                     }
                     Toggle("Gradually louder", isOn: $item.gradualVolume)
                         .disabled(item.soundID == nil)
+                    VStack(alignment: .leading) {
+                        Text("Max volume: \(Int((item.volume * 100).rounded()))%")
+                        HStack {
+                            Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+                            Slider(value: $item.volume, in: 0.1...1, step: 0.05, onEditingChanged: { editing in
+                                if !editing { sounds.preview(id: item.soundID, fade: false, volume: item.volume) }
+                            })
+                            Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(item.soundID == nil)
                 } header: {
                     Text("Sound")
                 } footer: {
                     Text(item.soundID == nil
-                         ? "Gradual volume needs one of Rise's sounds or your own, not the iOS default."
-                         : "Starts quiet and reaches full volume after about 20 seconds.")
+                         ? "Gradual and max volume need one of Rise's sounds or your own, not the iOS default."
+                         : "Max volume is relative to your phone's ringer volume: it can make the alarm quieter, not louder.\(item.gradualVolume ? " With gradually louder on, it reaches max after about 20 seconds." : "")")
                 }
 
                 Section("Snooze") {

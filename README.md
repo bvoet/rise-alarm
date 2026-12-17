@@ -7,6 +7,8 @@ built-in Clock app: on the lock screen, through silent mode and Focus.
 
 - **Custom sounds**: 4 built-in sounds, plus import any MP3/M4A/WAV from the Files app.
 - **Gradually louder**: the sound starts quiet and reaches full volume after about 20 seconds.
+- **Max volume**: a per-alarm slider (10–100%). It's relative to your phone's ringer volume, so it can
+  make an alarm quieter, not louder than the phone allows.
 - **Snooze limits**: 0–10 snoozes per alarm, 1–30 minutes each. The button shows how many are left.
 - **Wake-up checks**:
   - *Math*: easy, medium or hard, 1–10 problems.

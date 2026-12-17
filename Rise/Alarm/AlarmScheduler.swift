@@ -50,6 +50,7 @@ enum AlarmScheduler {
         cancel(id: item.id)
         guard item.isEnabled else { return }
         guard await requestAuthorization() else { throw SchedulerError.notAuthorized }
+        try? await SoundLibrary.renderAlarmSound(for: item)
 
         let time = Alarm.Schedule.Relative.Time(hour: item.hour, minute: item.minute)
         let days = item.weekdays.compactMap(localeWeekday)
