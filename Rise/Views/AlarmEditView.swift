@@ -1,0 +1,213 @@
+import SwiftUI
+
+struct AlarmEditView: View {
+    @EnvironmentObject private var store: AlarmStore
+    @EnvironmentObject private var sounds: SoundLibrary
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var item: AlarmItem
+    let isNew: Bool
+
+    @State private var referencePhoto: UIImage?
+    @State private var showReferenceCamera = false
+    @State private var showTestCamera = false
+    @State private var testResult: String?
+    @State private var saving = false
+
+    init(item: AlarmItem, isNew: Bool) {
+        _item = State(initialValue: item)
+        self.isNew = isNew
+    }
+
+    private var timeBinding: Binding<Date> {
+        Binding(
+            get: { Calendar.current.date(bySettingHour: item.hour, minute: item.minute, second: 0, of: Date()) ?? Date() },
+            set: {
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
+                item.hour = parts.hour ?? 7
+                item.minute = parts.minute ?? 0
+            }
+        )
+    }
+
+    private var canSave: Bool {
+        item.check != .photo || referencePhoto != nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    DatePicker("Time", selection: timeBinding, displayedComponents: .hourAndMinute)
+                        .datePickerStyle(.wheel)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
+                    TextField("Label", text: $item.label)
+                }
+
+                Section("Repeat") {
+                    WeekdayPicker(selection: $item.weekdays)
+                }
+
+                Section {
+                    NavigationLink {
+                        SoundPickerView(selection: $item.soundID, fade: item.gradualVolume)
+                    } label: {
+                        LabeledContent("Sound", value: sounds.name(for: item.soundID))
+                    }
+                    Toggle("Gradually louder", isOn: $item.gradualVolume)
+                        .disabled(item.soundID == nil)
+                } header: {
+                    Text("Sound")
+                } footer: {
+                    Text(item.soundID == nil
+                         ? "Gradual volume needs one of Rise's sounds or your own, not the iOS default."
+                         : "Starts quiet and reaches full volume after about 20 seconds.")
+                }
+
+                Section("Snooze") {
+                    Stepper(item.maxSnoozes == 0 ? "No snoozing" : "Max snoozes: \(item.maxSnoozes)",
+                            value: $item.maxSnoozes, in: 0...10)
+                    if item.maxSnoozes > 0 {
+                        Stepper("Snooze length: \(item.snoozeMinutes) min", value: $item.snoozeMinutes, in: 1...30)
+                    }
+                }
+
+                Section {
+                    Picker("Wake-up check", selection: $item.check) {
+                        ForEach(WakeCheckType.allCases) { Text($0.title).tag($0) }
+                    }
+                    switch item.check {
+                    case .none:
+                        EmptyView()
+                    case .math:
+                        Picker("Difficulty", selection: $item.mathDifficulty) {
+                            ForEach(MathDifficulty.allCases) { Text($0.title).tag($0) }
+                        }
+                        Stepper("Problems: \(item.mathProblemCount)", value: $item.mathProblemCount, in: 1...10)
+                        Text("Example: \(MathProblem.make(item.mathDifficulty).text)")
+                            .foregroundStyle(.secondary)
+                    case .photo:
+                        photoSection
+                    }
+                } header: {
+                    Text("Wake-up check")
+                } footer: {
+                    if item.check != .none {
+                        Text("Pressing Stop doesn't end the alarm: it rings again every \(AlarmScheduler.nagMinutes) minutes until you finish the check in Rise.")
+                    }
+                }
+
+                if !isNew {
+                    Section {
+                        Button("Delete alarm", role: .destructive) {
+                            store.delete(item)
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            .navigationTitle(isNew ? "New alarm" : "Edit alarm")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save).disabled(!canSave || saving)
+                }
+            }
+            .onAppear { referencePhoto = item.hasPhotoReference ? PhotoStore.load(for: item.id) : nil }
+            .onDisappear { sounds.stopPreview() }
+            .fullScreenCover(isPresented: $showReferenceCamera) {
+                CameraPicker { referencePhoto = $0; testResult = nil }.ignoresSafeArea()
+            }
+            .fullScreenCover(isPresented: $showTestCamera) {
+                CameraPicker { runTest($0) }.ignoresSafeArea()
+            }
+        }
+    }
+
+    @ViewBuilder private var photoSection: some View {
+        if let referencePhoto {
+            Image(uiImage: referencePhoto)
+                .resizable().scaledToFit()
+                .frame(maxHeight: 200)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        } else {
+            Text("Take a photo of something away from your bed, like the bathroom sink or the coffee machine. To stop the alarm you'll have to go there and photograph it again.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        Button(referencePhoto == nil ? "Take reference photo" : "Retake reference photo") {
+            showReferenceCamera = true
+        }
+        VStack(alignment: .leading) {
+            Text("Strictness")
+            Slider(value: $item.photoStrictness, in: 0...1) {
+                Text("Strictness")
+            } minimumValueLabel: {
+                Text("Easy").font(.caption)
+            } maximumValueLabel: {
+                Text("Strict").font(.caption)
+            }
+        }
+        if referencePhoto != nil {
+            Button("Test the match now") { showTestCamera = true }
+            if let testResult {
+                Text(testResult).font(.footnote)
+            }
+        }
+    }
+
+    private func runTest(_ photo: UIImage) {
+        guard let referencePhoto else { return }
+        testResult = "Checking…"
+        Task {
+            if let result = try? await PhotoMatcher.compare(photo, to: referencePhoto, strictness: item.photoStrictness) {
+                testResult = result.isMatch
+                    ? "✅ Match (\(result.similarity)% similar). This would stop the alarm."
+                    : "❌ No match (\(result.similarity)% similar). Lower the strictness or retake the reference."
+            } else {
+                testResult = "Couldn't read that photo."
+            }
+        }
+    }
+
+    private func save() {
+        saving = true
+        if item.check == .photo, let referencePhoto {
+            try? PhotoStore.save(referencePhoto, for: item.id)
+            item.hasPhotoReference = true
+        }
+        var toSave = item
+        toSave.isEnabled = true
+        Task {
+            await store.save(toSave)
+            dismiss()
+        }
+    }
+}
+
+private struct WeekdayPicker: View {
+    @Binding var selection: [Int]
+
+    var body: some View {
+        HStack {
+            ForEach(Weekday.ordered, id: \.self) { day in
+                let on = selection.contains(day)
+                Button {
+                    if on { selection.removeAll { $0 == day } } else { selection.append(day) }
+                } label: {
+                    Text(Calendar.current.veryShortWeekdaySymbols[day - 1])
+                        .font(.subheadline.bold())
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(on ? Color.accentColor : Color(.tertiarySystemFill)))
+                        .foregroundStyle(on ? Color.white : Color.primary)
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
